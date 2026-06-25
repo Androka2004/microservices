@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/huseyinbabal/microservices/payment/internal/application/core/domain"
-	"github.com/ruandg/microservices-proto/golang/payment"
+	"github.com/Androka2004/microservices-proto/golang/payment"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,7 +20,7 @@ func (a Adapter) Create(ctx context.Context, request *payment.CreatePaymentReque
 	if code == codes.InvalidArgument {
 		return nil, err
 	} else if err != nil {
-		return nil, status.New(codes.Internal, fmt.Sprintf("failed to charge. %v ", err)).Err()
+		return nil, status.New(codes.Internal, fmt.Sprintf("failed to charge. %v", err)).Err()
 	}
 	return &payment.CreatePaymentResponse{PaymentId: result.ID}, nil
 }

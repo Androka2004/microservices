@@ -60,6 +60,10 @@ func (a Adapter) Get(id string) (domain.Order, error) {
 	return order, res.Error
 }
 
+func (a Adapter) Update(order *domain.Order) error {
+	return a.db.Model(&Order{}).Where("id = ?", order.ID).Update("status", order.Status).Error
+}
+
 func (a Adapter) Save(order *domain.Order) error {
 	var orderItems []OrderItem
 	for _, orderItem := range order.OrderItems {

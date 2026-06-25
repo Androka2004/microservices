@@ -2,7 +2,7 @@ module github.com/huseyinbabal/microservices/payment
 
 go 1.26.1
 
-require github.com/ruandg/microservices-proto/golang/payment v0.0.0-00010101000000-000000000000
+require github.com/Androka2004/microservices-proto/golang/payment v0.0.0-00010101000000-000000000000
 
 require (
 	github.com/sirupsen/logrus v1.9.0
@@ -35,4 +35,4 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 )
 
-replace github.com/ruandg/microservices-proto/golang/payment => ../../microservices-proto/golang/payment
+replace github.com/Androka2004/microservices-proto/golang/payment => ../../microservices-proto/golang/payment
