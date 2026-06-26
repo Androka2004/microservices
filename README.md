@@ -14,7 +14,7 @@ O objetivo é explorar na prática:
 - A linguagem **Go** e seu ecossistema (módulos, GORM, etc.)
 - **Arquitetura Hexagonal**: separação entre lógica de negócio e adaptadores (banco de dados, gRPC, REST)
 - Banco de dados **MySQL** via Docker
-- Comunicação entre microserviços: o serviço **Order** chama o serviço **Payment** via gRPC ao criar um pedido
+- Comunicação entre microserviços: o serviço **Order** chama o serviço **Payment** e, em caso de pagamento bem-sucedido, chama o serviço **Shipping** via gRPC
 
 ---
 
@@ -22,7 +22,7 @@ O objetivo é explorar na prática:
 
 ### Order (`microservices/order/`)
 
-Responsável por criar pedidos. Ao receber uma requisição gRPC, registra o pedido no banco e chama o serviço Payment para processar o pagamento.
+Responsável por criar pedidos. Ao receber uma requisição gRPC, registra o pedido no banco, chama o serviço Payment para processar o pagamento e, em caso de sucesso, chama o serviço Shipping para registrar a entrega.
 
 ```
 gRPC request
@@ -30,8 +30,9 @@ gRPC request
 adapters/grpc/server.go      ← traduz proto ↔ domínio, escuta na porta TCP
     ↓ (APIPort)
 application/core/api/api.go  ← lógica de negócio (PlaceOrder)
-    ↓ (DBPort)
-adapters/db/db.go            ← GORM / MySQL
+    ↓ (DBPort)              ↘ (PaymentPort)     ↘ (ShippingPort)
+adapters/db/db.go            adapters/payment/   adapters/shipping/
+GORM / MySQL                 cliente gRPC        cliente gRPC
 ```
 
 ### Payment (`microservices/payment/`)
@@ -48,21 +49,42 @@ application/core/api/api.go  ← lógica de negócio (Charge)
 adapters/db/db.go            ← GORM / MySQL
 ```
 
+### Shipping (`microservices/shipping/`)
+
+Responsável por registrar entregas e calcular o prazo. Recebe o ID do pedido e seus itens; calcula o prazo mínimo de 1 dia, acrescido de 1 dia a cada 5 unidades totais.
+
+```
+gRPC request (vindo do Order)
+    ↓
+adapters/grpc/server.go      ← traduz proto ↔ domínio
+    ↓ (APIPort)
+application/core/api/api.go  ← lógica de negócio (CreateShipping)
+    ↓ (DBPort)
+adapters/db/db.go            ← GORM / MySQL
+```
+
 ---
 
 ## Estrutura
 
 ```
 microservices/
-├── init.sql               # Cria os bancos de dados `order` e `payment`
+├── init.sql               # Cria os bancos de dados `order`, `payment` e `shipping`
 ├── order/
 │   ├── cmd/main.go
 │   ├── config/config.go
 │   └── internal/
 │       ├── ports/
 │       ├── application/core/
-│       └── adapters/ (grpc, db, rest)
-└── payment/
+│       └── adapters/ (grpc, db, payment, shipping)
+├── payment/
+│   ├── cmd/main.go
+│   ├── config/config.go
+│   └── internal/
+│       ├── ports/
+│       ├── application/core/
+│       └── adapters/ (grpc, db)
+└── shipping/
     ├── cmd/main.go
     ├── config/config.go
     └── internal/
@@ -86,7 +108,7 @@ microservices/
 
 ### 1. Subir o banco de dados (MySQL via Docker)
 
-O arquivo `init.sql` cria automaticamente os bancos `order` e `payment`:
+O arquivo `init.sql` cria automaticamente os bancos `order`, `payment` e `shipping`:
 
 ```bash
 docker run -p 3306:3306 -e MYSQL_ROOT_PASSWORD=minhasenha -v "${PWD}/init.sql:/docker-entrypoint-initdb.d/init.sql" mysql
@@ -102,23 +124,31 @@ docker run -p 3306:3306 -e MYSQL_ROOT_PASSWORD=minhasenha -v "${PWD}/init.sql:/d
 DB_DRIVER=mysql DATA_SOURCE_URL='root:minhasenha@tcp(127.0.0.1:3306)/payment' APPLICATION_PORT=3001 ENV=development go run cmd/main.go
 ```
 
-### 3. Rodar o serviço Order
+### 3. Rodar o serviço Shipping
+
+**Atenção:** execute com o terminal dentro da pasta `microservices/shipping`.
+
+```bash
+DATA_SOURCE_URL='root:minhasenha@tcp(127.0.0.1:3306)/shipping' APPLICATION_PORT=3002 ENV=development go run cmd/main.go
+```
+
+### 4. Rodar o serviço Order
 
 **Atenção:** execute com o terminal dentro da pasta `microservices/order`.
 
 ```bash
-DATA_SOURCE_URL="root:minhasenha@tcp(127.0.0.1:3306)/order" APPLICATION_PORT=3000 PAYMENT_SERVICE_URL=localhost:3001 ENV=development go run cmd/main.go
+DATA_SOURCE_URL="root:minhasenha@tcp(127.0.0.1:3306)/order" APPLICATION_PORT=3000 PAYMENT_SERVICE_URL=localhost:3001 SHIPPING_SERVICE_URL=localhost:3002 ENV=development go run cmd/main.go
 ```
 
-### 4. Fazer uma requisição de teste
+### 5. Fazer uma requisição de teste
 
-Com ambos os serviços rodando, crie um pedido via `grpcurl`:
+Com os três serviços rodando, crie um pedido via `grpcurl`:
 
 ```bash
 grpcurl -d '{"costumer_id": 123, "order_items": [{"product_code": "prod", "quantity": 4, "unit_price": 12}]}' -plaintext localhost:3000 Order/Create
 ```
 
-Internamente, o serviço Order chamará o serviço Payment em `localhost:3001` para processar o pagamento.
+Internamente, o serviço Order chamará o serviço Payment em `localhost:3001` para processar o pagamento e, em seguida, o serviço Shipping em `localhost:3002` para registrar a entrega. Com 4 unidades, o prazo calculado será de **1 dia** (mínimo).
 
 ---
 
@@ -131,6 +161,7 @@ Internamente, o serviço Order chamará o serviço Payment em `localhost:3001` p
 | `DATA_SOURCE_URL` | `root:senha@tcp(127.0.0.1:3306)/order` | DSN MySQL |
 | `APPLICATION_PORT` | `3000` | Porta gRPC do serviço Order |
 | `PAYMENT_SERVICE_URL` | `localhost:3001` | Endereço gRPC do serviço Payment |
+| `SHIPPING_SERVICE_URL` | `localhost:3002` | Endereço gRPC do serviço Shipping |
 | `ENV` | `development` | Habilita gRPC reflection |
 
 ### Payment
@@ -140,4 +171,12 @@ Internamente, o serviço Order chamará o serviço Payment em `localhost:3001` p
 | `DB_DRIVER` | `mysql` | Driver do banco de dados |
 | `DATA_SOURCE_URL` | `root:senha@tcp(127.0.0.1:3306)/payment` | DSN MySQL |
 | `APPLICATION_PORT` | `3001` | Porta gRPC do serviço Payment |
+| `ENV` | `development` | Habilita gRPC reflection |
+
+### Shipping
+
+| Variável | Exemplo | Descrição |
+|---|---|---|
+| `DATA_SOURCE_URL` | `root:senha@tcp(127.0.0.1:3306)/shipping` | DSN MySQL |
+| `APPLICATION_PORT` | `3002` | Porta gRPC do serviço Shipping |
 | `ENV` | `development` | Habilita gRPC reflection |
