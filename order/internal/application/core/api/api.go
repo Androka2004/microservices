@@ -8,17 +8,18 @@ import (
 )
 
 type Application struct {
-	db ports.DBPort
-	payment ports.PaymentPort
+	db       ports.DBPort
+	payment  ports.PaymentPort
+	shipping ports.ShippingPort
 }
 
-func NewApplication(db ports.DBPort, payment ports.PaymentPort) *Application {
+func NewApplication(db ports.DBPort, payment ports.PaymentPort, shipping ports.ShippingPort) *Application {
 	return &Application{
-		db: db,
-		payment: payment,
+		db:       db,
+		payment:  payment,
+		shipping: shipping,
 	}
 }
-
 
 func (a Application) PlaceOrder(order domain.Order) (domain.Order, error) {
 	if order.TotalQuantity() > 50 {
@@ -36,6 +37,9 @@ func (a Application) PlaceOrder(order domain.Order) (domain.Order, error) {
 	}
 	order.Status = "Paid"
 	if err := a.db.Update(&order); err != nil {
+		return domain.Order{}, err
+	}
+	if err := a.shipping.Ship(&order); err != nil {
 		return domain.Order{}, err
 	}
 	return order, nil
