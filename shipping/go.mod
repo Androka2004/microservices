@@ -4,6 +4,7 @@ go 1.26.1
 
 require (
 	github.com/Androka2004/microservices-proto/golang/shipping v0.0.0-00010101000000-000000000000
+	github.com/sirupsen/logrus v1.9.4
 	google.golang.org/grpc v1.81.1
 	gorm.io/driver/mysql v1.6.0
 	gorm.io/gorm v1.31.1

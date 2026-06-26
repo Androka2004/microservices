@@ -6,11 +6,14 @@ import (
 
 	"github.com/Androka2004/microservices-proto/golang/shipping"
 	"github.com/Androka2004/microservices/shipping/internal/application/core/domain"
+	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 func (a Adapter) Create(ctx context.Context, request *shipping.CreateShippingRequest) (*shipping.CreateShippingResponse, error) {
+	log.WithContext(ctx).Info("Generating shipping...")
+	
 	var items []domain.ShippingItem
 	for _, item := range request.OrderItems {
 		items = append(items, domain.ShippingItem{
