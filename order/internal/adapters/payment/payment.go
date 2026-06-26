@@ -2,11 +2,15 @@ package payment_adapter
 
 import (
 	"context"
+	"log"
+	"time"
 
 	"github.com/Androka2004/microservices-proto/golang/payment"
 	"github.com/Androka2004/microservices/order/internal/application/core/domain"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 type Adapter struct {
@@ -25,10 +29,19 @@ func NewAdapter(paymentServiceUrl string) (*Adapter, error) {
 }
 
 func (a *Adapter) Charge(order *domain.Order) error {
-	_, err := a.payment.Create(context.Background(), &payment.CreatePaymentRequest{
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	_, err := a.payment.Create(ctx, &payment.CreatePaymentRequest{
 		UserId:     order.CustomerID,
 		OrderId:    order.ID,
 		TotalPrice: order.TotalPrice(),
 	})
-	return err
+	if err != nil {
+		if status.Code(err) == codes.DeadlineExceeded {
+			log.Printf("payment service call timed out for order %d: deadline exceeded", order.ID)
+		}
+		return err
+	}
+	return nil
 }
