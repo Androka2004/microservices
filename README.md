@@ -65,6 +65,36 @@ adapters/db/db.go            ← GORM / MySQL
 
 ---
 
+## Regras de negócio
+
+### Criação de pedido (`Order.PlaceOrder`)
+
+| # | Regra | Condição | Erro retornado |
+|---|---|---|---|
+| 1 | Limite de quantidade total | Soma das quantidades de todos os itens > 50 | `INVALID_ARGUMENT` |
+| 2 | Produto deve existir no catálogo | `product_code` de qualquer item não encontrado na tabela `products` | `NOT_FOUND` |
+| 3 | Status inicial | Pedido é salvo com status `Pending` antes de chamar Payment | — |
+| 4 | Falha no pagamento | Se Payment retornar erro, o status é atualizado para `Canceled` e o erro é propagado | erro do Payment |
+| 5 | Pedido pago | Se Payment tiver sucesso, o status é atualizado para `Paid` antes de chamar Shipping | — |
+| 6 | Shipping só ocorre após pagamento | `Ship` é chamado apenas depois do status `Paid` ser persistido | erro do Shipping |
+
+### Cobrança (`Payment.Charge`)
+
+| # | Regra | Condição | Erro retornado |
+|---|---|---|---|
+| 1 | Limite de valor | Preço total do pedido > R$ 1000,00 | `INVALID_ARGUMENT` |
+
+### Cálculo de prazo de entrega (`Shipping.CreateShipping`)
+
+| # | Regra | Fórmula |
+|---|---|---|
+| 1 | Prazo mínimo | 1 dia, independente da quantidade |
+| 2 | Acréscimo por volume | +1 dia a cada 5 unidades totais: `prazo = 1 + (total_itens / 5)` |
+
+> Exemplos: 4 unidades → 1 dia · 10 unidades → 3 dias · 25 unidades → 6 dias
+
+---
+
 ## Estrutura
 
 ```
