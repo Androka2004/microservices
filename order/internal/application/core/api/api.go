@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+
 	"github.com/Androka2004/microservices/order/internal/application/core/domain"
 	"github.com/Androka2004/microservices/order/internal/ports"
 	"google.golang.org/grpc/codes"
@@ -24,6 +26,13 @@ func NewApplication(db ports.DBPort, payment ports.PaymentPort, shipping ports.S
 func (a Application) PlaceOrder(order domain.Order) (domain.Order, error) {
 	if order.TotalQuantity() > 50 {
 		return domain.Order{}, status.Errorf(codes.InvalidArgument, "Order cannot have more than 50 items in total (got %d).", order.TotalQuantity())
+	}
+	for _, item := range order.OrderItems {
+		if _, err := a.db.GetProduct(item.ProductCode); errors.Is(err, domain.ErrProductNotFound) {
+			return domain.Order{}, status.Errorf(codes.NotFound, "product %q not found in catalog", item.ProductCode)
+		} else if err != nil {
+			return domain.Order{}, status.Errorf(codes.Internal, "failed to validate product %q: %v", item.ProductCode, err)
+		}
 	}
 	err := a.db.Save(&order)
 	if err != nil {

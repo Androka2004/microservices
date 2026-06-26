@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/Androka2004/microservices/order/internal/application/core/domain"
@@ -21,6 +22,12 @@ type OrderItem struct {
 	UnitPrice   float32
 	Quantity    int32
 	OrderID     uint
+}
+
+type Product struct {
+	ID          uint   `gorm:"primarykey"`
+	ProductCode string `gorm:"column:product_code"`
+	Name        string `gorm:"column:name"`
 }
 
 type Adapter struct {
@@ -62,6 +69,22 @@ func (a Adapter) Get(id string) (domain.Order, error) {
 
 func (a Adapter) Update(order *domain.Order) error {
 	return a.db.Model(&Order{}).Where("id = ?", order.ID).Update("status", order.Status).Error
+}
+
+func (a Adapter) GetProduct(productCode string) (domain.Product, error) {
+	var p Product
+	res := a.db.Where("product_code = ?", productCode).First(&p)
+	if errors.Is(res.Error, gorm.ErrRecordNotFound) {
+		return domain.Product{}, domain.ErrProductNotFound
+	}
+	if res.Error != nil {
+		return domain.Product{}, res.Error
+	}
+	return domain.Product{
+		ID:          int64(p.ID),
+		ProductCode: p.ProductCode,
+		Name:        p.Name,
+	}, nil
 }
 
 func (a Adapter) Save(order *domain.Order) error {

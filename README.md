@@ -145,7 +145,7 @@ DATA_SOURCE_URL="root:minhasenha@tcp(127.0.0.1:3306)/order" APPLICATION_PORT=300
 Com os três serviços rodando, crie um pedido via `grpcurl`:
 
 ```bash
-grpcurl -d '{"costumer_id": 123, "order_items": [{"product_code": "prod", "quantity": 4, "unit_price": 12}]}' -plaintext localhost:3000 Order/Create
+grpcurl -d '{"costumer_id": 123, "order_items": [{"product_code": "PROD-001", "quantity": 4, "unit_price": 12}]}' -plaintext localhost:3000 Order/Create
 ```
 
 Internamente, o serviço Order chamará o serviço Payment em `localhost:3001` para processar o pagamento e, em seguida, o serviço Shipping em `localhost:3002` para registrar a entrega. Com 4 unidades, o prazo calculado será de **1 dia** (mínimo).
