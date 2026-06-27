@@ -1,0 +1,66 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: minhasenha
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pminhasenha"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  payment:
+    build:
+      context: ..
+      dockerfile: microservices/payment/Dockerfile
+    environment:
+      DB_DRIVER: mysql
+      DATA_SOURCE_URL: root:minhasenha@tcp(mysql:3306)/payment
+      APPLICATION_PORT: "3001"
+      ENV: development
+    ports:
+      - "3001:3001"
+    restart: on-failure
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  shipping:
+    build:
+      context: ..
+      dockerfile: microservices/shipping/Dockerfile
+    environment:
+      DATA_SOURCE_URL: root:minhasenha@tcp(mysql:3306)/shipping
+      APPLICATION_PORT: "3002"
+      ENV: development
+    ports:
+      - "3002:3002"
+    restart: on-failure
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  order:
+    build:
+      context: ..
+      dockerfile: microservices/order/Dockerfile
+    environment:
+      DATA_SOURCE_URL: root:minhasenha@tcp(mysql:3306)/order
+      APPLICATION_PORT: "3000"
+      PAYMENT_SERVICE_URL: payment:3001
+      SHIPPING_SERVICE_URL: shipping:3002
+      ENV: development
+    ports:
+      - "3000:3000"
+    restart: on-failure
+    depends_on:
+      mysql:
+        condition: service_healthy
+      payment:
+        condition: service_started
+      shipping:
+        condition: service_started

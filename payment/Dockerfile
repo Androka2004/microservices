@@ -1,8 +1,17 @@
-FROM golang:1.18 AS builder
-WORKDIR /usr/src/app
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o payment ./cmd/main.go
+FROM golang:alpine AS builder
 
-FROM scratch
-COPY --from=builder /usr/src/app/payment ./payment
-CMD ["./payment"]
+WORKDIR /workspace
+
+COPY microservices-proto/golang/payment/ microservices-proto/golang/payment/
+
+COPY microservices/payment/ microservices/payment/
+
+WORKDIR /workspace/microservices/payment
+RUN CGO_ENABLED=0 GOOS=linux go build -o /payment-service ./cmd/main.go
+
+FROM alpine:latest
+RUN apk --no-cache add ca-certificates
+WORKDIR /app
+COPY --from=builder /payment-service .
+EXPOSE 3001
+CMD ["./payment-service"]

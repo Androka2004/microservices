@@ -132,11 +132,49 @@ microservices/
 - [grpcurl](https://github.com/fullstorydev/grpcurl) (para testar o servidor)
 - Clonar também o repositório [microservices-proto](https://github.com/Androka2004/microservices-proto) na mesma pasta pai
 
+A estrutura de pastas esperada é:
+
+```
+pasta-pai/
+├── microservices/       ← este repositório
+└── microservices-proto/ ← repositório de contratos proto
+```
+
 ---
 
 ## Como rodar
 
-### 1. Subir o banco de dados (MySQL via Docker)
+Há duas formas de rodar o projeto: com **Docker Compose** (recomendado) ou **manualmente** com `go run`.
+
+---
+
+### Opção 1 — Docker Compose
+
+Sobe o banco de dados e os três serviços com um único comando. Execute a partir da pasta `microservices/`:
+
+```bash
+docker compose up --build
+```
+
+O `--build` reconstrói as imagens a cada execução. Para subidas subsequentes sem mudanças no código, pode omiti-lo:
+
+```bash
+docker compose up
+```
+
+Para derrubar tudo:
+
+```bash
+docker compose down
+```
+
+> **Atenção:** o build context do compose aponta para `..` (a pasta pai), que precisa conter tanto `microservices/` quanto `microservices-proto/`. Certifique-se de que ambos os repositórios estão clonados lado a lado conforme a estrutura acima.
+
+---
+
+### Opção 2 — Manual (go run)
+
+#### 1. Subir o banco de dados (MySQL via Docker)
 
 O arquivo `init.sql` cria automaticamente os bancos `order`, `payment` e `shipping`:
 
@@ -144,41 +182,40 @@ O arquivo `init.sql` cria automaticamente os bancos `order`, `payment` e `shippi
 docker run -p 3306:3306 -e MYSQL_ROOT_PASSWORD=minhasenha -v "${PWD}/init.sql:/docker-entrypoint-initdb.d/init.sql" mysql
 ```
 
-> Execute este comando na raiz do repositório (`microservices/`), onde o `init.sql` está localizado.
+> Execute este comando dentro da pasta `microservices/`, onde o `init.sql` está localizado.
 
-### 2. Rodar o serviço Payment
-
-**Atenção:** execute com o terminal dentro da pasta `microservices/payment`.
+#### 2. Rodar o serviço Payment
 
 ```bash
+cd payment
 DB_DRIVER=mysql DATA_SOURCE_URL='root:minhasenha@tcp(127.0.0.1:3306)/payment' APPLICATION_PORT=3001 ENV=development go run cmd/main.go
 ```
 
-### 3. Rodar o serviço Shipping
-
-**Atenção:** execute com o terminal dentro da pasta `microservices/shipping`.
+#### 3. Rodar o serviço Shipping
 
 ```bash
+cd shipping
 DATA_SOURCE_URL='root:minhasenha@tcp(127.0.0.1:3306)/shipping' APPLICATION_PORT=3002 ENV=development go run cmd/main.go
 ```
 
-### 4. Rodar o serviço Order
-
-**Atenção:** execute com o terminal dentro da pasta `microservices/order`.
+#### 4. Rodar o serviço Order
 
 ```bash
+cd order
 DATA_SOURCE_URL="root:minhasenha@tcp(127.0.0.1:3306)/order" APPLICATION_PORT=3000 PAYMENT_SERVICE_URL=localhost:3001 SHIPPING_SERVICE_URL=localhost:3002 ENV=development go run cmd/main.go
 ```
 
-### 5. Fazer uma requisição de teste
+---
 
-Com os três serviços rodando, crie um pedido via `grpcurl`:
+### Requisição de teste
+
+Com os três serviços rodando (por qualquer uma das opções), crie um pedido via `grpcurl`:
 
 ```bash
 grpcurl -d '{"costumer_id": 123, "order_items": [{"product_code": "PROD-001", "quantity": 4, "unit_price": 12}]}' -plaintext localhost:3000 Order/Create
 ```
 
-Internamente, o serviço Order chamará o serviço Payment em `localhost:3001` para processar o pagamento e, em seguida, o serviço Shipping em `localhost:3002` para registrar a entrega. Com 4 unidades, o prazo calculado será de **1 dia** (mínimo).
+O serviço Order chamará Payment em `:3001` e, em caso de sucesso, Shipping em `:3002`. Com 4 unidades, o prazo calculado será de **1 dia** (mínimo).
 
 ---
 
